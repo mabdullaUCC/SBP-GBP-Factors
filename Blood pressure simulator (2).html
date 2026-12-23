@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blood pressure simulator</title>
+<meta name="claude:search" content="An interactive physiology simulator of systolic and diastolic blood pressure. The viewer picks a scenario or moves sliders for heart rate, stroke volume, resistance, compliance and contractility, and watches an aorta fill and drain above its pressure trace. A second view shows the pulse shapes of arteriosclerosis, aortic stenosis, patent ductus arteriosus and aortic regurgitation with a severity slider. Fits on one screen, with the drawing on the left and controls on the right. Also known as a Windkessel or aortic run-off demo.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1012);--side:light-dark(#fbe3e0,#2c171a);--ink:light-dark(#2a1013,#fbeeec);--soft:light-dark(#6d4a4d,#cdb0b0);--line:light-dark(#ecd9d7,#43292c);--red:light-dark(#c8242f,#ff6b6b);--blood:light-dark(#e2616a,#b93a45);--blue:light-dark(#1f5fbf,#83b4ff);--teal:light-dark(#0b7a63,#4fd0ae)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(20px,3.2vh,30px);line-height:1.05;margin:0;font-weight:700}
+svg{display:block;width:100%}svg text{fill:var(--ink);font-size:14px}svg .s{fill:var(--soft);font-size:13px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+</head><body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,31vw,390px);height:100%}
+main{display:flex;flex-direction:column;gap:clamp(4px,1vh,12px);padding:clamp(10px,2vh,22px) clamp(14px,2vw,30px);min-height:0}
+#why{color:var(--soft);min-height:1.35em;margin:0}
+#aorta{flex:2 1 0;min-height:0}#trace{flex:3.4 1 0;min-height:0}
+#aorta svg,#trace svg{height:100%}
+.nums{display:grid;grid-template-columns:repeat(var(--n,7),minmax(0,1fr));border-top:2px solid var(--ink)}
+.nums div{padding:6px 2px 0;font-size:13px;color:var(--soft)}
+.nums b{display:block;font-size:clamp(17px,3vh,26px);line-height:1.15;color:var(--ink);white-space:nowrap}
+aside{background:var(--side);display:flex;flex-direction:column;justify-content:space-between;gap:clamp(6px,1.4vh,16px);padding:clamp(10px,2vh,22px) clamp(14px,1.6vw,24px);overflow-y:auto;min-height:0}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pre button,#play{min-height:clamp(34px,5.6vh,44px);border:1px solid light-dark(#d9aaa7,#6b4145);border-radius:6px;background:var(--bg);padding:3px 8px;line-height:1.15;font-size:14px;transition:background-color .4s,color .4s,border-color .4s}
+.pre button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:light-dark(#fff,#2a0b0e);font-weight:600}
+.sl{display:grid;gap:clamp(2px,1vh,10px)}
+.sl label{display:flex;justify-content:space-between;font-size:14px}
+.sl output{font-weight:700}
+.sl input{width:100%;margin:0;height:clamp(20px,3.6vh,30px);accent-color:var(--red)}
+#play{font-weight:600}
+[hidden]{display:none!important}
+.pre.tab button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+dl{margin:0;font-size:14px}dt{font-weight:700}dd{margin:0 0 clamp(3px,1vh,10px)}
+@media(max-width:640px),(max-height:430px){.app{display:block;height:auto}main{height:auto}#aorta{height:130px;flex:none}#trace{height:240px;flex:none}.nums{grid-template-columns:repeat(4,minmax(0,1fr))}.pre button,#play{min-height:44px}aside{gap:16px}.sl input{height:36px}}
+</style>
+<div class="app">
+<main>
+<h1>What sets blood pressure?</h1>
+<p id="why" aria-live="polite" aria-atomic="true"></p>
+<div id="aorta"><svg viewBox="0 0 680 132" role="img" aria-label="The aorta swells as the ventricle ejects, then drains through the arterioles">
+<g id="pda" opacity="0"><rect id="duct" x="380" y="0" width="24" fill="var(--blood)"/><path d="M392 24V4M385 11l7-8 7 8" fill="none" stroke="var(--ink)" stroke-width="3"/><text x="414" y="18">Leak to pulmonary artery</text></g><rect id="art" x="455" width="180" fill="var(--blood)"/><rect id="aor" x="130" width="330" rx="14" fill="var(--blood)" stroke="var(--blue)" stroke-width="0"/>
+<rect x="6" y="28" width="104" height="66" rx="16" fill="var(--red)"/>
+<text x="58" y="58" text-anchor="middle" style="fill:light-dark(#fff,#2a0b0e);font-weight:700">Ventricle</text><text id="ph" x="58" y="77" text-anchor="middle" style="fill:light-dark(#fff,#2a0b0e)"></text>
+<path id="sten" opacity="0" fill="var(--blue)" d="M116 24H128V56L116 50ZM116 98H128V66L116 72Z"/><g id="ar" opacity="0"><path id="back" d="M148 76H114M123 67l-9 9 9 9" fill="none" stroke="var(--blue)" stroke-width="4"/><text x="58" y="116" text-anchor="middle">Leaks back</text></g><path id="inn" d="M112 61H146M137 52l9 9-9 9" fill="none" stroke="var(--ink)" stroke-width="3"/>
+<text id="vol" x="295" y="67" text-anchor="middle" style="fill:light-dark(#2a0b0e,#fff);font-size:18px;font-weight:700"></text>
+<path id="out" d="M642 61H672M663 52l9 9-9 9" fill="none" stroke="var(--ink)"/>
+<text class="s" id="cap" x="295" y="129" text-anchor="middle">Aorta: stretch volume</text><text class="s" x="545" y="129" text-anchor="middle">Arterioles: TPR</text></svg></div>
+<div id="trace"><svg id="tr" role="img"></svg></div>
+<div class="nums" id="nums"></div>
+</main>
+<aside>
+<div class="pre tab" role="group" aria-label="View"><button type="button" id="v0">Factors</button><button type="button" id="v1">Disease pulses</button></div>
+<div class="pre" id="pre"></div>
+<div class="sl" id="sl"></div>
+<div class="pre" id="dpre" hidden></div>
+<div class="sl" id="dsl" hidden><div><label for="sev"><span>Severity</span><output id="sev-o" for="sev"></output></label><input type="range" id="sev" min="10" max="100" value="100"></div></div>
+<dl id="dl" hidden><dt>What is wrong</dt><dd id="d0"></dd><dt>Systolic</dt><dd id="d1"></dd><dt>Diastolic</dt><dd id="d2"></dd></dl>
+<button id="play" type="button">Pause</button>
+</aside>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),TT=5,TS=60/70,C0=1.1749,R0=1.21474,N=600;
+const PR=[['Rest',[70,70,100,100,100],'Rest: 120/80. Pick a scenario or move one slider.'],
+['Slower HR, larger SV',[50,98,100,100,100],'Longer run-off drains the aorta further, so DBP falls.'],
+['Faster HR, smaller SV',[100,49,100,100,100],'Shorter run-off leaves more blood behind, so DBP rises.'],
+['Constriction',[70,70,130,100,100],'Blood leaves more slowly, so DBP rises and lifts SBP.'],
+['Dilation',[70,70,70,100,100],'Blood leaves faster, so DBP falls and SBP follows.'],
+['Stiff arteries',[70,70,100,60,100],'Stiff walls stretch less, so SBP rises and DBP falls.'],
+['More contractility',[70,70,100,100,150],'Faster ejection leaves less time for run-off, so SBP rises.'],
+['Jogging',[110,110,41,100,100],'Dilation offsets the higher cardiac output, so MAP holds.']];
+const SL=[['hr','Heart rate',40,140,' bpm'],['sv','Stroke volume',40,130,' mL'],['tpr','Resistance (TPR)',40,150,'%'],['com','Arterial compliance',40,140,'%'],['con','Contractility (ejection speed)',60,160,'%']];
+$('pre').innerHTML=PR.map((p,i)=>`<button type="button" id="p${i}">${p[0]}</button>`).join('');
+$('sl').innerHTML=SL.map(s=>`<div><label for="${s[0]}"><span>${s[1]}</span><output id="${s[0]}-o" for="${s[0]}"></output></label><input type="range" id="${s[0]}" min="${s[2]}" max="${s[3]}" value="100"></div>`).join('');
+function sim([hr,sv,r,c,k]){const R=R0*r/100,C=C0*c/100,T=60/hr,Ts=Math.min(.3*Math.sqrt(T*70/60)*100/k,.7*T),dt=T/N,a=Math.exp(-dt/(R*C));
+const q=i=>{const t=(i+.5)*dt;return t<Ts?sv*Math.PI/(2*Ts)*Math.sin(Math.PI*t/Ts):0};
+let x=0,m=0;for(let i=0;i<N;i++)x=x*a+q(i)*R*(1-a);let p=x/(1-Math.exp(-T/(R*C)));const P=[];
+for(let i=0;i<N;i++){P.push(p);m+=p/N;p=p*a+q(i)*R*(1-a)}
+const S=Math.max(...P),D=Math.min(...P);return{P,T,Ts,R,C,r,SBP:S,DBP:D,PP:S-D,MAP:m,CO:hr*sv/1000,RUN:T-Ts,LEFT:C*D}}
+const B=sim(PR[0][1]);const pts=a=>{const n=a.length,m=[],q=[];for(let i=0;i<n-1;i++)q.push((a[i+1][1]-a[i][1])/(a[i+1][0]-a[i][0]));
+for(let i=0;i<n;i++)m.push(i===0||i===n-1||q[i-1]*q[i]<=0?0:2/(1/q[i-1]+1/q[i]));
+return Array.from({length:N},(_,k)=>{const x=k/N;let i=0;while(x>=a[i+1][0])i++;const h=a[i+1][0]-a[i][0],t=(x-a[i][0])/h,u=t*t,c=u*t;return(2*c-3*u+1)*a[i][1]+(c-2*u+t)*h*m[i]+(3*u-2*c)*a[i+1][1]+(c-u)*h*m[i+1]})};
+// Pulse shapes drawn to match the textbook contours: [fraction of beat, mmHg].
+const DZ=[['Normal',[[0,80],[.05,84],[.13,108],[.22,120],[.29,117],[.35,106],[.385,100],[.42,104],[.47,102],[.6,92],[.75,85],[.9,81],[1,80]],'The normal pulse, with a notch as the aortic valve shuts.','Normal','Clear','Nothing: the valve opens fully and the walls stretch.','The aorta stretches to absorb each ejection.','Recoil keeps blood flowing while the valve is shut.'],
+['Arteriosclerosis',[[0,87],[.05,93],[.13,128],[.21,168],[.27,181],[.32,170],[.35,125],[.37,113],[.41,123],[.5,108],[.65,96],[.85,88.5],[1,87]],'Stiff walls cannot stretch, so pressure spikes and pulse pressure widens.','Tall','Deep','The arteries have lost compliance.','Much higher: the same volume enters a stiff tube.','Close to normal in this figure. Often it is low in life.'],
+['Aortic stenosis',[[0,85],[.08,90],[.2,104],[.32,117],[.37,119],[.43,119],[.47,116],[.51,106],[.54,102.5],[.57,103],[.66,95],[.8,87.5],[.92,85.4],[1,85]],'A narrow valve slows ejection, so the pulse is small and rises slowly.','Slow','Blurred','The aortic valve opening is narrow.','The rise is slow and the peak is flat.','Little changed, so pulse pressure narrows.'],
+['Patent ductus',[[0,35],[.06,45],[.14,95],[.21,148],[.25,160],[.3,154],[.38,130],[.43,119],[.47,122],[.51,116],[.58,85],[.7,55],[.85,39],[1,35]],'Blood escapes to the pulmonary artery, so diastolic pressure drops very low.','Brisk','Small','The ductus arteriosus stayed open after birth.','High: extra blood returns to the left heart, so stroke volume rises.','Very low: blood runs off by a second exit.'],
+['Aortic regurgitation',[[0,35],[.07,50],[.15,112],[.23,151],[.3,160],[.37,157],[.45,140],[.53,95],[.61,55],[.7,40],[.85,35.5],[1,35]],'The valve leaks, so blood falls back into the ventricle between beats.','Brisk','Absent','The aortic valve does not close.','High: the ventricle ejects its normal filling plus the leaked blood.','Very low: blood leaves both forwards and backwards.']];
+const DP=DZ.map(d=>pts(d[1]));
+function mixD(w){const P=DP[0].map((n,i)=>w.reduce((a,k,j)=>a+k*(DP[j][i]-n),n)),h=Math.max(...P),l=Math.min(...P);return{P,T:B.T,Ts:w.reduce((a,k,j)=>a+k*([.385,.37,.54,.43,.5][j]-.385),.385)*B.T,R:R0,C:C0,r:100,SBP:h,DBP:l,PP:h-l}}
+const ND=mixD([0,0,0,0,0]);let base=B,md=0,les=1,wt=[0,0,0,0,0];
+let S=B,lo=40,hi=160,W=600,H=260,clock=TS,last=0;
+let on=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wave=(s,t)=>{const u=(t%s.T)/s.T*N,i=Math.floor(u)%N,f=u-Math.floor(u);return s.P[i]*(1-f)+s.P[(i+1)%N]*f};
+const X=t=>36+t/TT*(W-44),Y=v=>H-20-(v-lo)/(hi-lo)*(H-46);
+const path=(s,a,b,o)=>{let d='';const n=Math.round((b-a)*130);for(let i=0;i<=n;i++){const t=a+(b-a)*i/n;d+=(i?'L':'M')+X(t).toFixed(1)+' '+Y(wave(s,Math.max(0,t-o))).toFixed(1)}return d};
+const M=[['SBP','SBP',0,'mmHg'],['DBP','DBP',0,'mmHg'],['PP','PP',0,'mmHg'],['MAP','MAP',0,'mmHg'],['CO','CO',1,'L/min'],['RUN','Run-off',2,'s'],['LEFT','Left in aorta',0,'mL']];
+const val=()=>SL.map(s=>+$(s[0]).value);
+const dir=k=>{const r=S[k]/base[k]-1;return Math.abs(r)<.02?0:r>0?1:-1};
+const arrow=d=>`<span style="color:var(--${d>0?'red':d<0?'blue':'soft'})">${d>0?'↑':d<0?'↓':'↔'}</span>`;
+function draw(v=val()){
+const T0=S.T;S=sim(v);cur=v;SL.forEach((s,i)=>$(s[0]+'-o').textContent=Math.round(v[i])+s[4]);
+if(clock>TS){clock=TS+(clock-TS)*S.T/T0;while(clock>=TT)clock-=S.T}
+$('nums').innerHTML=M.map(m=>`<div>${m[1]}<b>${arrow(dir(m[0]))} ${S[m[0]].toFixed(m[2])}</b>${m[3]}</div>`).join('');
+const h=Math.min(26,Math.max(3,11*Math.pow(100/S.r,1.1)));$('art').setAttribute('y',61-h);$('art').setAttribute('height',2*h);
+plot();frame()}
+function note(v){const key=v.join(),keep=S;S=sim(v);
+let hit=null;PR.forEach((p,i)=>{const y=p[1].join()===key;if(y)hit=p;$('p'+i).setAttribute('aria-pressed',y)});
+const w=k=>['falls','holds','rises'][dir(k)+1];
+$('why').textContent=hit?hit[2]:`SBP ${w('SBP')}, DBP ${w('DBP')} and MAP ${w('MAP')}, compared with rest.`;S=keep}
+function plot(){
+W=$('trace').clientWidth;H=$('trace').clientHeight;if(W<50||H<50)return;
+lo=md||S.DBP<48?0:40;hi=md?200:Math.max(160,Math.ceil((S.SBP+5)/40)*40);
+const st=hi-lo>320?100:hi-lo>160||H<190?40:20;let g='';
+for(let y=Math.ceil(lo/st)*st;y<=hi;y+=st)g+=`<line x1="36" x2="${W-8}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text class="s" x="30" y="${Y(y)+4}" text-anchor="end">${y}</text>`;
+const t=`${Math.round(S.SBP)}/${Math.round(S.DBP)}`;
+g+=`<path d="${path(base,TS,TT,TS)}" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="4 4"/><path d="${path(base,0,TS-.0001,0)}" fill="none" stroke="var(--soft)" stroke-width="2.5"/>
+<line x1="${X(TS)}" x2="${W-8}" y1="${Y(S.DBP)}" y2="${Y(S.DBP)}" stroke="var(--teal)" stroke-width="2" stroke-dasharray="7 4"/>
+<path d="${path(S,TS,TT,TS)}" fill="none" stroke="var(--red)" stroke-width="3"/>
+<text class="s" x="36" y="13">${md?'Normal':'Rest'} 120/80</text><text x="${Math.max(X(TS),md?138:120)}" y="13" style="font-weight:700">Now ${t} mmHg</text>
+<text class="s" x="${W-8}" y="${H-3}" text-anchor="end">5 seconds, shown at half speed</text><circle id="dot" r="6" fill="var(--red)"/>`;
+$('tr').innerHTML=g;$('tr').setAttribute('aria-label',`Aortic pressure trace: ${md?'normal':'rest'} 120/80, now ${t} mmHg`)}
+function frame(){const old=clock<TS,s=old?base:S,t=old?clock:clock-TS,p=wave(s,t),V=s.C*p,h=md?(20+p*.13)*(1-.12*wt[1]):Math.min(52,8+V*.25),ej=t%s.T<s.Ts,d=$('dot');
+if(d){d.setAttribute('cx',X(clock));d.setAttribute('cy',Y(p))}
+$('aor').setAttribute('y',61-h);$('aor').setAttribute('height',2*h);$('vol').textContent=md?Math.round(p)+' mmHg':Math.round(V)+' mL';const w=old?[0,0,0,0,0]:wt;$('aor').setAttribute('stroke-width',(9*w[1]).toFixed(1));$('duct').setAttribute('height',Math.max(0,62-h));$('pda').setAttribute('opacity',w[3]);$('sten').setAttribute('opacity',w[2]);$('ar').setAttribute('opacity',w[4]);$('back').style.opacity=ej?0:1;$('inn').setAttribute('stroke-width',3-1.5*w[2]);
+$('ph').textContent=ej?'Ejecting':'Filling';$('inn').style.opacity=ej?1:0;$('out').setAttribute('stroke-width',Math.min(7,Math.max(1,p/s.R/27)).toFixed(1))}
+function tick(n){if(!on)return;if(last){clock+=Math.min(.1,(n-last)/1000)*.5;if(clock>=TT)clock-=Math.floor((clock-TS)/S.T)*S.T}last=n;frame();requestAnimationFrame(tick)}
+const lab=()=>$('play').textContent=on?'Pause':'Play';
+$('play').onclick=()=>{on=!on;last=0;lab();if(on)requestAnimationFrame(tick)};
+let cur=null,goal=null,run=0;
+const put=v=>SL.forEach((s,i)=>$(s[0]).value=Math.round(v[i]));
+const load=v=>{run++;goal=v;put(v);note(v);draw(v)};
+// Glide every slider value from where it is now to the chosen scenario.
+function glide(to){
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)return load(to);
+const from=cur,id=++run,ms=900;let t0=0;goal=to;note(to);$('why').animate([{opacity:0},{opacity:1}],{duration:500,easing:'ease-out'});
+const step=n=>{if(id!==run)return;t0=t0||n;const p=Math.min(1,(n-t0)/ms),e=p*p*(3-2*p),v=p<1?from.map((a,i)=>a*Math.pow(to[i]/a,e)):to;put(v);draw(v);if(p<1)requestAnimationFrame(step)};
+requestAnimationFrame(step)}
+$('dpre').innerHTML=DZ.map((d,i)=>`<button type="button" id="z${i}">${d[0]}</button>`).join('');
+const aim=()=>DZ.map((_,i)=>i&&i===les?+$('sev').value/100:0);
+function drawD(w){wt=w;S=mixD(w);const z=DZ[les];$('nums').innerHTML=['SBP','DBP','PP'].map(k=>`<div>${k}<b>${arrow(dir(k))} ${Math.round(S[k])}</b>mmHg</div>`).join('')+`<div>Upstroke<b>${z[3]}</b></div><div>Notch<b>${z[4]}</b></div>`;$('art').setAttribute('y',50);$('art').setAttribute('height',22);plot();frame()}
+function noteD(){DZ.forEach((d,i)=>$('z'+i).setAttribute('aria-pressed',i===les));const z=DZ[les];$('why').textContent=z[2];[5,6,7].forEach((k,i)=>$('d'+i).textContent=z[k]);$('sev-o').textContent=les?$('sev').value+'%':'none'}
+function glideD(){noteD();const to=aim(),from=wt,id=++run;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return drawD(to);
+let t0=0;[$('why'),$('dl')].forEach(e=>e.animate([{opacity:0},{opacity:1}],{duration:500,easing:'ease-out'}));
+const step=n=>{if(id!==run)return;t0=t0||n;const p=Math.min(1,(n-t0)/900),e=p*p*(3-2*p);drawD(p<1?from.map((a,i)=>a+(to[i]-a)*e):to);if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+function view(m,first){md=m;run++;clock=TS;base=m?ND:B;['pre','sl'].forEach(i=>$(i).hidden=!!m);['dpre','dsl','dl'].forEach(i=>$(i).hidden=!m);
+[0,1].forEach(i=>$('v'+i).setAttribute('aria-pressed',i===m));$('nums').style.setProperty('--n',m?5:7);$('cap').textContent=m?'Aorta: pressure now':'Aorta: stretch volume';
+if(m){noteD();drawD(aim())}else{wt=[0,0,0,0,0];load(goal)}
+if(!first&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.querySelectorAll('main,aside').forEach(e=>e.animate([{opacity:.1},{opacity:1}],{duration:600,easing:'ease-out'}))}
+[0,1].forEach(i=>$('v'+i).onclick=()=>md===i||view(i));
+DZ.forEach((_,i)=>$('z'+i).onclick=()=>{les=i;glideD()});$('sev').oninput=()=>{run++;noteD();drawD(aim())};
+PR.forEach((p,i)=>$('p'+i).onclick=()=>glide(p[1]));
+SL.forEach(s=>$(s[0]).oninput=()=>{run++;goal=val();note(goal);draw(goal)});
+const start=d=>{load(Array.isArray(d?.v)&&d.v.length===5?d.v:PR[1][1]);if(DZ[d?.les])les=d.les;if(d?.sev)$('sev').value=d.sev;view(d?.md?1:0,1);lab();if(on)requestAnimationFrame(tick)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({v:goal,md,les,sev:$('sev').value}));
+load(PR[1][1]);
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+const ro=new ResizeObserver(()=>{plot();frame()});ro.observe($('trace'));
+}
+</script>
+</body></html>
